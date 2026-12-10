@@ -1,0 +1,23 @@
+[project]
+name = "tabtinker"
+version = "0.1.0"
+description = "Reproducible experiments with tabular foundation models"
+requires-python = ">=3.12"
+dependencies = [
+    "matplotlib",
+    "numpy",
+    "scikit-learn",
+    "torch",
+]
+
+[dependency-groups]
+dev = ["pyright"]
+
+[tool.uv]
+package = false
+
+[tool.pyright]
+pythonVersion = "3.12"
+typeCheckingMode = "strict"
+venvPath = "."
+venv = ".venv"

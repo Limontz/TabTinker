@@ -1,0 +1,18 @@
+# TabTinker agent instructions
+
+Read the [TabTinker project specification](docs/TabTinker-Specification-v0.15.md) before proposing or implementing project changes. Use it as the reference for requirements and bring decisions that change the evaluation protocol to the user before implementing them.
+
+## Repository starting point
+
+The checkout derives from [NanoTabICL](https://github.com/soda-inria/nanotabicl). It contains a [model](model.py) and a [synthetic prior](prior.py). The TabTinker pretraining loop and benchmark tooling are planned work. The initial checkout does not contain the `profile_nanotabicl.py` script described in the specification.
+
+## Developing ideas and experiments
+
+- Help turn each idea into a hypothesis, a small implementation, and a comparison with a stated success criterion. Establish the reproducible NanoTabICL baseline first. Test ECDF and learned Fourier features separately.
+- Reuse the corpus, batch order, and context/query splits for architecture-only comparisons. Reuse the benchmark manifest across variants and fit preprocessing using only the context available for prediction.
+- Record the commit, configuration, seeds, synthetic corpus and checkpoint identifiers, and evaluation manifest where applicable. Keep ROC AUC, table generation time, training time, evaluation time, and memory measurements traceable to the run. Keep weights and prior dumps outside Git.
+- Use measurements to resolve open choices such as pretraining duration and regression margins. Surface choices that change the agreed benchmark protocol or research scope to the user.
+
+## Maintaining these instructions
+
+When an approved decision or a repository change makes these instructions outdated or incomplete, propose a focused change to `AGENTS.md` or `CLAUDE.md` in your task summary. Identify the file, the change to make, and why it is needed.
