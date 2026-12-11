@@ -1,3 +1,6 @@
+# Local TabTinker experiment artifacts
+/artifacts/
+
 ### macOS ###
 # General
 .DS_Store
