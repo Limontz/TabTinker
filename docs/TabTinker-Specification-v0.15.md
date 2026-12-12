@@ -17,6 +17,11 @@ Benchmarks guide iteration and detect regressions against the baseline. The firs
 
 [NanoTabICL](https://github.com/soda-inria/nanotabicl) · [nanoTabPFN paper](https://arxiv.org/abs/2511.03634)
 
+### Related repositories
+
+- TabRun measures how quickly a tabular foundation model trained from scratch on synthetic data can match default CatBoost on TabArena. Its evaluation code and run records are references for tracking time to a target score. [TabRun](https://github.com/m-herre/tabrun)
+- The nanoTabPFN speedrun explores faster pretraining for tabular foundation models. Its training scripts and run records are references for implementing and measuring pretraining. [modded-nanotabpfn](https://github.com/borawhocodess/modded-nanotabpfn)
+
 ### Initial pretraining recipe
 
 | Item | Proposed first run |
@@ -44,7 +49,7 @@ Reuse the synthetic corpus, batch order, and context/query splits in comparisons
 
 - Keep the model, prior, configurations, dependencies, and training and evaluation commands in the same Git repository. Work in the repository on the Mac. Have the notebook fetch a specific commit, install dependencies, and launch the same command with `cuda` and an output directory. Record the commit in the metrics and checkpoints.
 - For a private repository with internet access, fetch the code using a read-only GitHub credential stored in the notebook's secrets. For an offline Kaggle run, attach a source snapshot exported from a commit as a private input, along with any data and dependencies needed offline.
-- On Colab, write checkpoints to Drive. On Kaggle, write them to `/kaggle/working` and keep them in the outputs of a saved version or download them during the session. Keep model weights and prior dumps outside the Git repository.
+- On Colab, write checkpoints to Drive. On Kaggle, write them to `/kaggle/working` and keep them in the outputs of a saved version or download them during the session. For local runs, store model weights and prior dumps in the Git-ignored `artifacts/` directory.
 
 [Files and GitHub in Colab](https://colab.research.google.com/notebooks/snippets/accessing_files.ipynb) · [Kaggle Notebook inputs and outputs](https://www.kaggle.com/docs/notebooks) · [Read-only access to GitHub repository archives](https://docs.github.com/en/rest/repos/contents#download-a-repository-archive-tar)
 

@@ -1,87 +1,40 @@
-# NanoTabICL: a minimal TabICLv2 implementation
+# TabTinker
 
-| [Full TabICLv2 code](https://github.com/soda-inria/tabicl) | [TabICLv2 Paper](https://arxiv.org/abs/2602.11139) |
-|----------------------------------------------------|------------------------|
+TabTinker studies tabular foundation models through small, repeatable experiments. It uses [NanoTabICL](https://github.com/soda-inria/nanotabicl) as the starting point for pretraining on synthetic tables and testing changes one at a time.
 
-This repository provides a short implementation of the [TabICLv2](https://arxiv.org/abs/2602.11139) architecture (<170 LOC)
-and a slightly simplified implementation of the TabICLv2 prior (<330 LOC).
-For using our pre-trained TabICLv2 model, 
-please visit the [main repository](https://github.com/soda-inria/tabicl). (Pre-training code coming out soon.)
+See the [project specification](docs/TabTinker-Specification-v0.15.md) for the training and benchmark protocols and the [experiment log](docs/experiments.md) for completed runs.
 
-Compared to [nanoTabPFN](https://github.com/automl/nanoTabPFN),
+## Setup
 
-- the model is TabICLv2, not TabPFN,
-- we implement the full model (including RoPE, QASSMax, etc.) with speed optimizations
-  (but without the inference wrappers + memory optimizations from the main repository),
-- we implement regression as well,
-- we provide a (slightly simplified but still well-performing) prior for dataset generation,
-- we currently do not provide a sklearn interface,
-- we currently do not provide pre-training code.
-  For now, we refer to [nanoTabPFN](https://github.com/automl/nanoTabPFN) and
-  the [nanoTabPFN speedrun](https://github.com/borawhocodess/modded-nanotabpfn) for pre-training code.
-  
-Note that this repo uses LayerNorm with bias, which is used by the classification checkpoint of TabICLv2,
-while the regression checkpoint of TabICLv2 uses LayerNorm without bias.
+You need Git and `uv`. If you don't have `uv`, follow the [installation instructions](https://docs.astral.sh/uv/getting-started/installation/) for your operating system. Open a new terminal and run `uv --version` to confirm it is available.
 
-## Model usage
-
-```python
-from model import NanoTabICLv2
-import torch
-
-model = NanoTabICLv2(max_classes=10, out_dim=10)  # original model size
-X_train_and_test = torch.randn(batch_size, n_train+n_test, n_cols)
-y_train = torch.randint(10, size=(batch_size, n_train)).float()
-y_test_pred_logits = model(X_train_and_test, y_train)
-
-# if you want a smaller model + regression with 999 quantiles instead
-# warning: for regression, you need to standardize y yourself (and backtransform the output)
-model = NanoTabICLv2(max_classes=0, out_dim=999, embed_dim=96,
-                 col_num_blocks=2, row_num_blocks=2, icl_num_blocks=4,
-                 col_nhead=4, row_nhead=4, icl_nhead=4)
-y_train = torch.randn(batch_size, n_train)
-y_test_pred_quantiles = model(X_train_and_test, y_train)
+```sh
+git clone https://github.com/Limontz/TabTinker.git
+cd TabTinker
+uv sync --locked
 ```
 
-Note that `X_train_and_test` is standardized inside the model (based on train only). 
-We do not include other preprocessing options from TabICLv2 
-since they are normally not part of the architecture.
+TabTinker requires Python 3.12 or newer. `uv sync --locked` creates the project's `.venv` and installs the dependencies from `uv.lock`. If needed, `uv` can download a compatible Python version.
 
-## Nanoprior
+## Pretraining smoke test
 
-In `prior.py`, we provide a concise and slightly simplified 
-implementation of the TabICLv2 prior,
-which nevertheless performs similarly well in our 
-(smaller-scale) experiments. 
-Changes compared to the TabICLv2 prior are:
+From the repository root, use `uv` to generate 64 synthetic tables and run two optimizer updates on CPU.
 
-- No correlated sampling of scalar variables / hyperparameters.
-- Removed graph filtering (should be captured by dataset filtering anyway).
-- No graph pruning of irrelevant nodes 
-(can be a bit slower, but yields the same output).
-- Categorical converters with cardinality k always use k dimensions,
-never fewer.
-- Kumaraswamy warping now affects the extracted dataset column, 
-not the propagated value.
-- Fixed the constant in the random EM function.
-- The random activation used for random activation matrices 
-follows the general random activation now 
-by only using two of the four possible random power activation types.
-- Use corrected categorical size limit of 100 instead of 10.
-- Dataset filtering uses the same categorical sizes 
-in every attempt until a non-filtered dataset is generated.
-- fill NaN/inf with zero instead of discarding the whole dataset.
-- (Use torch.sign() in random activation,
-which has a different behavior at 0 than `2*(x>=0).float()-1`.)
+```sh
+mkdir -p artifacts
+run_dir=$(mktemp -d artifacts/smoke.XXXXXX)
+uv run python generate_corpus.py --output-dir "$run_dir/corpus" --tables 64
+uv run python train.py --corpus "$run_dir/corpus" --output-dir "$run_dir/train" --device cpu --steps 2
+```
 
-Preprocessing code (outlier handling, standard scaling) 
-is also not included as it could be done inside the model.
+The corpus manifest is in `$run_dir/corpus`. The final checkpoint and its JSON metrics are in `$run_dir/train`. Git ignores `artifacts/`.
 
-When running the file, it will generate a plot of some random datasets.
+Use `--device mps` or `--device cuda` on a machine with that backend available. To resume, pass `--resume` with the checkpoint path, use the same corpus and training settings, and set `--steps` to the new total number of updates.
 
-## Updates
+## Code map
 
-- 2026/08/17: Replace class-embedding with one-hot + linear, which has a bias compared to the nn.Embedding used before, and matches the full model implementation.
-- 2026/06/10: Add nanoprior. 
-Bugfix based on [#2](https://github.com/soda-inria/nanotabicl/issues/2): Subtract mean when standardizing input data.
-- 2026/03/25: Add faster + cached RoPE implementation based on the TabICLv2 version (warning: this permutes the neurons, so it's not compatible with older nanotabicl checkpoints).
+- [prior.py](prior.py) samples synthetic tables and filters them for predictive signal.
+- [generate_corpus.py](generate_corpus.py) exposes `generate_corpus()`, which splits each table into context and query rows and saves the corpus.
+- [train.py](train.py) exposes `train()`, which trains from a saved corpus. Read `train_step()` for the forward pass, query loss, backward pass, and weight update.
+- [model.py](model.py) implements feature and label embeddings, attention, and query prediction.
+- [profile_nanotabicl.py](profile_nanotabicl.py) measures time and memory for a fixed synthetic batch.

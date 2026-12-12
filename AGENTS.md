@@ -4,7 +4,12 @@ Read the [TabTinker project specification](docs/TabTinker-Specification-v0.15.md
 
 ## Repository starting point
 
-The checkout derives from [NanoTabICL](https://github.com/soda-inria/nanotabicl). It contains a [model](model.py) and a [synthetic prior](prior.py). The TabTinker pretraining loop and benchmark tooling are planned work. The initial checkout does not contain the `profile_nanotabicl.py` script described in the specification.
+The checkout derives from [NanoTabICL](https://github.com/soda-inria/nanotabicl). The [README](README.md) maps the model, synthetic prior, corpus generation, pretraining, and profiling entry points. Benchmark tooling is planned work.
+
+## Code readability
+
+- Use clear names and keep the main steps visible in execution order. Make it easy to locate the forward pass, embedding, attention, loss, and weight updates.
+- Extract a function or class when it makes the flow easier to follow. Keep checks that protect correctness or prevent invalid results.
 
 ## Developing ideas and experiments
 
