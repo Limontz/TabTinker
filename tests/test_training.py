@@ -11,9 +11,9 @@ import pytest
 import torch
 from torch import nn
 
-from generate_corpus import generate_corpus
-from model import NanoTabICLv2
-from train import LEARNING_RATE, TABLES_PER_STEP, train, train_step
+from TabTinker.prior.corpus import generate_corpus
+from TabTinker.model import NanoTabICLv2
+from TabTinker.pretrain import LEARNING_RATE, TABLES_PER_STEP, train, train_step
 
 
 @pytest.fixture
@@ -61,7 +61,7 @@ def test_resumed_run_matches_continuous_run(
     monkeypatch: pytest.MonkeyPatch,
     single_threaded_torch: None,
 ) -> None:
-    monkeypatch.setattr("train.NanoTabICLv2", SmallEpisodeModel)
+    monkeypatch.setattr("TabTinker.pretrain.NanoTabICLv2", SmallEpisodeModel)
 
     corpus = tmp_path / "corpus"
     write_corpus(corpus)
@@ -182,7 +182,7 @@ def test_training_integration(
         })
         return train_step(*args, **kwargs)
 
-    with patch("train.train_step", side_effect=capture_parameters_before_step) as observed_step:
+    with patch("TabTinker.pretrain.train_step", side_effect=capture_parameters_before_step) as observed_step:
         checkpoint_path = train(corpus_dir, tmp_path / "training", device="cpu", steps=1)
 
     assert observed_step.call_count == 1

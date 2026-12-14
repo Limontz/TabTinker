@@ -13,8 +13,8 @@ from pathlib import Path
 import torch
 import torch.nn.functional as F
 
-from model import NanoTabICLv2
-from train import synchronize
+from TabTinker.model import NanoTabICLv2
+from TabTinker.pretrain import synchronize
 
 
 def main() -> None:
@@ -92,7 +92,7 @@ def main() -> None:
 
     commit = subprocess.run(
         ["git", "rev-parse", "HEAD"],
-        cwd=Path(__file__).resolve().parent,
+        cwd=Path(__file__).resolve().parents[1],
         check=True,
         capture_output=True,
         text=True,

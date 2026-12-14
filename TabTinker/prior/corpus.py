@@ -1,6 +1,5 @@
 """Generate CPU-only synthetic episodes for NanoTabICL pretraining."""
 
-import argparse
 import json
 import subprocess
 import time
@@ -10,13 +9,14 @@ from uuid import uuid4
 import numpy as np
 import torch
 
-from prior import rand_cat_sizes, rand_dataset_filtered
+from TabTinker.prior.sampling import rand_cat_sizes, rand_dataset_filtered
 
 
 TABLE_ROWS = 200
 CONTEXT_ROWS = 160
 FEATURE_COUNT = 5
 CHUNK_SIZE = 256
+DEFAULT_SEED = 0
 
 
 def split_context_and_queries(
@@ -54,11 +54,11 @@ def generate_episode() -> tuple[torch.Tensor, torch.Tensor]:
     return features[row_order], labels[row_order]
 
 
-def generate_corpus(output_dir: Path, tables: int, *, seed: int = 0) -> dict[str, str | int | float]:
+def generate_corpus(output_dir: Path, tables: int, *, seed: int = DEFAULT_SEED) -> dict[str, str | int | float]:
     if tables < 1:
         raise ValueError("--tables must be positive")
 
-    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=Path(__file__).parent, text=True).strip()
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=Path(__file__).resolve().parents[2], text=True).strip()
     output_dir.mkdir(parents=True)
     np.random.seed(seed)
     torch.manual_seed(seed)  # pyright: ignore[reportUnknownMemberType]
@@ -83,20 +83,3 @@ def generate_corpus(output_dir: Path, tables: int, *, seed: int = 0) -> dict[str
     }
     (output_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     return manifest
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--tables", type=int, required=True)
-    parser.add_argument("--seed", type=int, default=0)
-    args = parser.parse_args()
-    try:
-        manifest = generate_corpus(args.output_dir, args.tables, seed=args.seed)
-    except ValueError as error:
-        parser.error(str(error))
-    print(json.dumps(manifest, indent=2))
-
-
-if __name__ == "__main__":
-    main()

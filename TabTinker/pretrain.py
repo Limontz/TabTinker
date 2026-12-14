@@ -1,6 +1,5 @@
 """Pretrain NanoTabICL on a saved synthetic corpus."""
 
-import argparse
 import json
 import resource
 import subprocess
@@ -13,7 +12,7 @@ from typing import NamedTuple
 import torch
 import torch.nn.functional as F
 
-from model import NanoTabICLv2
+from TabTinker.model import NanoTabICLv2
 
 
 TABLES_PER_STEP = 32
@@ -140,6 +139,15 @@ def save_checkpoint(
     path.with_suffix(".json").write_text(json.dumps(checkpoint_metadata, indent=2) + "\n")
 
 
+def validate_training_options(steps: int, tables: int, microbatch: int, checkpoint_every: int) -> None:
+    if microbatch <= 0 or TABLES_PER_STEP % microbatch:
+        raise ValueError(f"--microbatch must be a positive divisor of {TABLES_PER_STEP}")
+    if checkpoint_every <= 0:
+        raise ValueError("--checkpoint-every must be positive")
+    if not 0 < steps * TABLES_PER_STEP <= tables:
+        raise ValueError("--steps must request at least one full batch and fit in the corpus")
+
+
 def train(
     corpus_dir: Path,
     output_dir: Path,
@@ -151,15 +159,9 @@ def train(
     checkpoint_every: int = DEFAULT_CHECKPOINT_EVERY,
     resume: Path | None = None,
 ) -> Path:
-    if microbatch <= 0 or TABLES_PER_STEP % microbatch:
-        raise ValueError("--microbatch must be a positive divisor of 32")
-    if checkpoint_every <= 0:
-        raise ValueError("--checkpoint-every must be positive")
-
     manifest = json.loads((corpus_dir / "manifest.json").read_text())
+    validate_training_options(steps, manifest["tables"], microbatch, checkpoint_every)
     stop_at = steps * TABLES_PER_STEP
-    if not 0 < stop_at <= manifest["tables"]:
-        raise ValueError("--steps must request at least one full batch and fit in the corpus")
 
     device = torch.device(device)
     config: dict[str, object] = {
@@ -171,7 +173,7 @@ def train(
         "learning_rate": LEARNING_RATE,
         "model": {"max_classes": 2, "out_dim": 2},
     }
-    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=Path(__file__).parent, text=True).strip()
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=Path(__file__).resolve().parents[1], text=True).strip()
     torch.manual_seed(seed)  # pyright: ignore[reportUnknownMemberType]
     model = NanoTabICLv2(max_classes=2, out_dim=2).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=LEARNING_RATE)
@@ -214,33 +216,3 @@ def train(
             save_checkpoint(path, model, optimizer, device, mps_peak, {**metrics, **run_metadata})
         started = time.perf_counter()
     return output_dir / f"step-{steps:06d}.pt"
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--corpus", type=Path, required=True)
-    parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--device", choices=("cpu", "mps", "cuda"), required=True)
-    parser.add_argument("--steps", type=int, required=True, help="Total optimizer updates, including resumed steps")
-    parser.add_argument("--microbatch", type=int, default=DEFAULT_MICROBATCH)
-    parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
-    parser.add_argument("--checkpoint-every", type=int, default=DEFAULT_CHECKPOINT_EVERY)
-    parser.add_argument("--resume", type=Path)
-    args = parser.parse_args()
-    try:
-        train(
-            args.corpus,
-            args.output_dir,
-            device=args.device,
-            steps=args.steps,
-            microbatch=args.microbatch,
-            seed=args.seed,
-            checkpoint_every=args.checkpoint_every,
-            resume=args.resume,
-        )
-    except ValueError as error:
-        parser.error(str(error))
-
-
-if __name__ == "__main__":
-    main()

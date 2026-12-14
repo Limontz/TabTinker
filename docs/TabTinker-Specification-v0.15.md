@@ -88,7 +88,7 @@ TabICLv2 uses a curriculum over context lengths and reports that later stages yi
 
 #### First runnable measurement
 
-`profile_nanotabicl.py` loads the model from the NanoTabICL checkout and runs one case per process. For the first measurement, use `--device mps --phase train --context 160`. Repeat with `--phase inference` to measure inference. The script uses fixed synthetic data to isolate model cost. Measure prior cost and predictive performance separately. On MPS, the script samples driver memory at the end of each step, so the recorded value may underestimate the actual peak.
+`scripts/profile_nanotabicl.py` loads NanoTabICL from `TabTinker/model.py` and runs one case per process. For the first measurement, use `uv run python -m scripts.profile_nanotabicl --device mps --phase train --context 160`. Repeat with `--phase inference` to measure inference. The script uses fixed synthetic data to isolate model cost. Measure prior cost and predictive performance separately. On MPS, the script samples driver memory at the end of each step, so the recorded value may underestimate the actual peak.
 
 ## Porting and release
 

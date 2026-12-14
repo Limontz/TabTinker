@@ -5,8 +5,8 @@ import numpy as np
 import pytest
 import torch
 
-import generate_corpus as corpus
-from generate_corpus import split_context_and_queries
+from TabTinker.prior import corpus
+from TabTinker.prior.corpus import split_context_and_queries
 
 
 @pytest.mark.parametrize(
