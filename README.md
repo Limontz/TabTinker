@@ -14,27 +14,39 @@ cd TabTinker
 uv sync --locked
 ```
 
-TabTinker requires Python 3.12 or newer. `uv sync --locked` creates the project's `.venv` and installs the dependencies from `uv.lock`. If needed, `uv` can download a compatible Python version.
+TabTinker requires Python 3.12 or newer. `uv sync --locked` creates the project's `.venv`, installs the dependencies from `uv.lock`, and installs `TabTinker` in editable mode. Scripts using that environment can import `TabTinker` from any working directory.
 
 ## Pretraining smoke test
 
-From the repository root, use `uv` to generate 64 synthetic tables and run two optimizer updates on CPU.
+From the repository root, generate 64 synthetic tables and run two optimizer updates on CPU. The combined command starts training after writing the corpus manifest.
 
 ```sh
 mkdir -p artifacts
 run_dir=$(mktemp -d artifacts/smoke.XXXXXX)
-uv run python generate_corpus.py --output-dir "$run_dir/corpus" --tables 64
-uv run python train.py --corpus "$run_dir/corpus" --output-dir "$run_dir/train" --device cpu --steps 2
+uv run python -m scripts.generate_and_train --output-dir "$run_dir" --tables 64 --device cpu --steps 2
+```
+
+To run each stage separately, use a fresh run directory and pass the saved corpus to the training command.
+
+```sh
+run_dir=$(mktemp -d artifacts/smoke.XXXXXX)
+uv run python -m scripts.generate_corpus --output-dir "$run_dir/corpus" --tables 64
+uv run python -m scripts.train --corpus "$run_dir/corpus" --output-dir "$run_dir/train" --device cpu --steps 2
 ```
 
 The corpus manifest is in `$run_dir/corpus`. The final checkpoint and its JSON metrics are in `$run_dir/train`. Git ignores `artifacts/`.
 
-Use `--device mps` or `--device cuda` on a machine with that backend available. To resume, pass `--resume` with the checkpoint path, use the same corpus and training settings, and set `--steps` to the new total number of updates.
+Use `--device mps` or `--device cuda` on a machine with that backend available. To resume, use the training launcher with the same corpus and training settings, pass the checkpoint to `--resume`, and set `--steps` to the new total number of updates. This command resumes from step 2 and requires a corpus of at least 96 tables.
+
+```sh
+uv run python -m scripts.train --corpus "$run_dir/corpus" --output-dir "$run_dir/train" --device cpu --steps 3 --resume "$run_dir/train/step-000002.pt"
+```
 
 ## Code map
 
-- [prior.py](prior.py) samples synthetic tables and filters them for predictive signal.
-- [generate_corpus.py](generate_corpus.py) exposes `generate_corpus()`, which splits each table into context and query rows and saves the corpus.
-- [train.py](train.py) exposes `train()`, which trains from a saved corpus. Read `train_step()` for the forward pass, query loss, backward pass, and weight update.
-- [model.py](model.py) implements feature and label embeddings, attention, and query prediction.
-- [profile_nanotabicl.py](profile_nanotabicl.py) measures time and memory for a fixed synthetic batch.
+- [TabTinker/prior/sampling.py](TabTinker/prior/sampling.py) samples synthetic tables and filters them for predictive signal.
+- [TabTinker/prior/corpus.py](TabTinker/prior/corpus.py) splits each table into context and query rows and saves the corpus.
+- [TabTinker/pretrain.py](TabTinker/pretrain.py) trains from a saved corpus. Read `train_step()` for the forward pass, query loss, backward pass, and weight update.
+- [TabTinker/model.py](TabTinker/model.py) implements feature and label embeddings, attention, and query prediction.
+- [scripts/](scripts/) contains the generation, training, combined, and profiling launchers.
+- [scripts/profile_nanotabicl.py](scripts/profile_nanotabicl.py) measures time and memory for a fixed synthetic batch. Run it with `uv run python -m scripts.profile_nanotabicl --device cpu --phase train --context 160`.

@@ -13,8 +13,8 @@ from pathlib import Path
 import torch
 import torch.nn.functional as F
 
-from model import NanoTabICLv2
-from train import synchronize
+from TabTinker.model import NanoTabICLv2
+from TabTinker.pretrain import synchronize
 
 
 def main() -> None:
@@ -30,7 +30,9 @@ def main() -> None:
     if args.context < 2:
         parser.error("--context must be at least 2 to include both classes")
     if args.batch_size < 1 or args.steps < 1 or args.warmup < 0:
-        parser.error("--batch-size and --steps must be positive and --warmup nonnegative")
+        parser.error(
+            "--batch-size and --steps must be positive and --warmup nonnegative"
+        )
     if not 0 <= args.seed < 2**64:
         parser.error("--seed must be in [0, 2**64)")
     if args.device == "mps" and not torch.backends.mps.is_available():
@@ -49,13 +51,15 @@ def main() -> None:
     labels = torch.randint(class_count, (args.batch_size, args.context + query_count))
     labels[:, :class_count] = torch.arange(class_count)
     labels = labels.to(device)
-    context_labels = labels[:, :args.context]
-    query_labels = labels[:, args.context:]
+    context_labels = labels[:, : args.context]
+    query_labels = labels[:, args.context :]
 
     training = args.phase == "train"
     model.train(training)
     learning_rate = 3e-4
-    optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate) if training else None
+    optimizer = (
+        torch.optim.AdamW(model.parameters(), lr=learning_rate) if training else None
+    )
     elapsed_seconds: list[float] = []
     mps_driver_bytes: list[int] = []
     expected_shape = (args.batch_size, query_count, class_count)
@@ -79,7 +83,9 @@ def main() -> None:
             duration = time.perf_counter() - start
 
             if logits.shape != expected_shape:
-                raise RuntimeError(f"Expected logits shape {expected_shape}, got {tuple(logits.shape)}")
+                raise RuntimeError(
+                    f"Expected logits shape {expected_shape}, got {tuple(logits.shape)}"
+                )
             if loss is not None:
                 final_loss = loss.item()
                 if not math.isfinite(final_loss):
@@ -92,14 +98,16 @@ def main() -> None:
 
     commit = subprocess.run(
         ["git", "rev-parse", "HEAD"],
-        cwd=Path(__file__).resolve().parent,
+        cwd=Path(__file__).resolve().parents[1],
         check=True,
         capture_output=True,
         text=True,
     ).stdout.strip()
     # macOS reports bytes, while Linux reports KiB.
     peak_rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    memory = {"process_peak_rss_bytes": peak_rss * (1 if sys.platform == "darwin" else 1024)}
+    memory = {
+        "process_peak_rss_bytes": peak_rss * (1 if sys.platform == "darwin" else 1024)
+    }
     if device.type == "cuda":
         memory["cuda_peak_allocated_bytes"] = torch.cuda.max_memory_allocated(device)
     elif mps_driver_bytes:

@@ -16,11 +16,12 @@ dev = [
     "pytest>=9.2.0",
 ]
 
-[tool.uv]
-package = false
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
 
-[tool.pytest.ini_options]
-pythonpath = ["."]
+[tool.setuptools.packages.find]
+include = ["TabTinker", "TabTinker.*"]
 
 [tool.pyright]
 pythonVersion = "3.12"
