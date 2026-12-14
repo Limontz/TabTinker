@@ -48,19 +48,20 @@ def test_generate_episode_retries_single_class_and_keeps_rows_aligned(
     original_features = row_ids[:, None] + 200 * torch.arange(5)
     original_labels = (row_ids >= 100).long()
     single_class_table = {
-        f"x_{column}": original_features[:, column:column + 1] + 1000
+        f"x_{column}": original_features[:, column : column + 1] + 1000
         for column in range(5)
     }
     single_class_table["y_0"] = torch.zeros_like(original_labels[:, None])
     valid_table = {
-        f"x_{column}": original_features[:, column:column + 1]
-        for column in range(5)
+        f"x_{column}": original_features[:, column : column + 1] for column in range(5)
     }
     valid_table["y_0"] = original_labels[:, None]
     tables = iter((single_class_table, valid_table))
 
     def next_table(
-        x_cat_sizes: list[int], y_cat_sizes: list[int], n_samples: int,
+        x_cat_sizes: list[int],
+        y_cat_sizes: list[int],
+        n_samples: int,
     ) -> dict[str, torch.Tensor]:
         return next(tables)
 
@@ -72,8 +73,12 @@ def test_generate_episode_retries_single_class_and_keeps_rows_aligned(
     assert features.shape == (200, 5)
     returned_row_ids = features[:, 0].long()
     torch.testing.assert_close(returned_row_ids.sort().values, row_ids, rtol=0, atol=0)
-    torch.testing.assert_close(features, original_features[returned_row_ids].float(), rtol=0, atol=0)
-    torch.testing.assert_close(labels, original_labels[returned_row_ids], rtol=0, atol=0)
+    torch.testing.assert_close(
+        features, original_features[returned_row_ids].float(), rtol=0, atol=0
+    )
+    torch.testing.assert_close(
+        labels, original_labels[returned_row_ids], rtol=0, atol=0
+    )
     context_counts = torch.bincount(labels[:160], minlength=2)
     assert (context_counts[0].item(), context_counts[1].item()) == (80, 80)
 
@@ -95,14 +100,20 @@ def test_generate_corpus_writes_real_prior_episodes(tmp_path: Path) -> None:
     assert manifest["context_rows"] == 160
     assert manifest["features"] == 5
 
-    features, labels = torch.load(output_dir / "000000.pt", map_location="cpu", weights_only=True)
-    assert features.shape == (manifest["tables"], manifest["rows"], manifest["features"])
+    features, labels = torch.load(
+        output_dir / "000000.pt", map_location="cpu", weights_only=True
+    )
+    assert features.shape == (
+        manifest["tables"],
+        manifest["rows"],
+        manifest["features"],
+    )
     assert labels.shape == (manifest["tables"], manifest["rows"])
     assert features.dtype == torch.float32
     assert labels.dtype == torch.long
     assert torch.isfinite(features).all().item()
     assert ((labels == 0) | (labels == 1)).all().item()
 
-    context_labels = labels[:, :manifest["context_rows"]]
+    context_labels = labels[:, : manifest["context_rows"]]
     for label in (0, 1):
         assert (context_labels == label).any(dim=1).all().item()

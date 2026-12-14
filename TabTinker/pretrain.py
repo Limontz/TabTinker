@@ -39,11 +39,16 @@ def read_batches(
 ) -> Iterator[tuple[torch.Tensor, torch.Tensor]]:
     first_chunk = tables_seen // chunk_size * chunk_size
     for chunk_start in range(first_chunk, stop_at, chunk_size):
-        features, labels = torch.load(corpus / f"{chunk_start:06d}.pt", weights_only=True)
+        features, labels = torch.load(
+            corpus / f"{chunk_start:06d}.pt", weights_only=True
+        )
         start = max(0, tables_seen - chunk_start)
         stop = min(len(labels), stop_at - chunk_start)
         for offset in range(start, stop, TABLES_PER_STEP):
-            yield features[offset:offset + TABLES_PER_STEP], labels[offset:offset + TABLES_PER_STEP]
+            yield (
+                features[offset : offset + TABLES_PER_STEP],
+                labels[offset : offset + TABLES_PER_STEP],
+            )
 
 
 def train_step(
@@ -59,13 +64,15 @@ def train_step(
     batch_loss = torch.zeros((), device=device)
     microbatches = TABLES_PER_STEP // microbatch
     for start in range(0, TABLES_PER_STEP, microbatch):
-        batch_features = features[start:start + microbatch].to(device)
-        batch_labels = labels[start:start + microbatch].to(device)
+        batch_features = features[start : start + microbatch].to(device)
+        batch_labels = labels[start : start + microbatch].to(device)
         context_labels = batch_labels[:, :context_rows]
         query_labels = batch_labels[:, context_rows:]
 
         logits = model(batch_features, context_labels)
-        loss = F.cross_entropy(logits.flatten(0, 1), query_labels.flatten()) / microbatches
+        loss = (
+            F.cross_entropy(logits.flatten(0, 1), query_labels.flatten()) / microbatches
+        )
         loss.backward()  # pyright: ignore[reportUnknownMemberType]
         batch_loss += loss.detach()
     optimizer.step()  # pyright: ignore[reportUnknownMemberType]
@@ -98,7 +105,9 @@ def resume_training(
 ) -> TrainingProgress:
     checkpoint = torch.load(path, map_location="cpu", weights_only=True)
     if checkpoint["corpus_id"] != corpus_id or checkpoint["config"] != config:
-        raise ValueError("--resume requires the original corpus and training configuration")
+        raise ValueError(
+            "--resume requires the original corpus and training configuration"
+        )
     if checkpoint["tables_seen"] >= stop_at:
         raise ValueError("--steps must exceed the checkpoint step")
 
@@ -119,7 +128,9 @@ def save_checkpoint(
     metadata: dict[str, object],
 ) -> None:
     peak_rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    memory = {"process_peak_rss_bytes": peak_rss * (1 if sys.platform == "darwin" else 1024)}
+    memory = {
+        "process_peak_rss_bytes": peak_rss * (1 if sys.platform == "darwin" else 1024)
+    }
     if device.type == "cuda":
         memory["cuda_peak_allocated_bytes"] = torch.cuda.max_memory_allocated(device)
     elif device.type == "mps":
@@ -136,16 +147,24 @@ def save_checkpoint(
     temporary = path.with_suffix(".tmp")
     torch.save(state, temporary)
     temporary.replace(path)
-    path.with_suffix(".json").write_text(json.dumps(checkpoint_metadata, indent=2) + "\n")
+    path.with_suffix(".json").write_text(
+        json.dumps(checkpoint_metadata, indent=2) + "\n"
+    )
 
 
-def validate_training_options(steps: int, tables: int, microbatch: int, checkpoint_every: int) -> None:
+def validate_training_options(
+    steps: int, tables: int, microbatch: int, checkpoint_every: int
+) -> None:
     if microbatch <= 0 or TABLES_PER_STEP % microbatch:
-        raise ValueError(f"--microbatch must be a positive divisor of {TABLES_PER_STEP}")
+        raise ValueError(
+            f"--microbatch must be a positive divisor of {TABLES_PER_STEP}"
+        )
     if checkpoint_every <= 0:
         raise ValueError("--checkpoint-every must be positive")
     if not 0 < steps * TABLES_PER_STEP <= tables:
-        raise ValueError("--steps must request at least one full batch and fit in the corpus")
+        raise ValueError(
+            "--steps must request at least one full batch and fit in the corpus"
+        )
 
 
 def train(
@@ -173,16 +192,24 @@ def train(
         "learning_rate": LEARNING_RATE,
         "model": {"max_classes": 2, "out_dim": 2},
     }
-    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=Path(__file__).resolve().parents[1], text=True).strip()
+    commit = subprocess.check_output(
+        ["git", "rev-parse", "HEAD"], cwd=Path(__file__).resolve().parents[1], text=True
+    ).strip()
     torch.manual_seed(seed)  # pyright: ignore[reportUnknownMemberType]
     model = NanoTabICLv2(max_classes=2, out_dim=2).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=LEARNING_RATE)
     progress = TrainingProgress()
     if resume is not None:
-        progress = resume_training(resume, model, optimizer, device, manifest["corpus_id"], config, stop_at)
+        progress = resume_training(
+            resume, model, optimizer, device, manifest["corpus_id"], config, stop_at
+        )
 
     output_dir.mkdir(parents=True, exist_ok=resume is not None)
-    run_metadata = {"commit": commit, "corpus_id": manifest["corpus_id"], "config": config}
+    run_metadata = {
+        "commit": commit,
+        "corpus_id": manifest["corpus_id"],
+        "config": config,
+    }
     tables_seen, training_seconds = progress
     batches = read_batches(corpus_dir, manifest["chunk_size"], tables_seen, stop_at)
     model.train()
@@ -192,7 +219,15 @@ def train(
     mps_peak = 0
     started = time.perf_counter()
     for features, labels in batches:
-        loss = train_step(model, optimizer, features, labels, manifest["context_rows"], microbatch, device)
+        loss = train_step(
+            model,
+            optimizer,
+            features,
+            labels,
+            manifest["context_rows"],
+            microbatch,
+            device,
+        )
         loss_value = loss.item()
         synchronize(device)
         training_seconds += time.perf_counter() - started
@@ -213,6 +248,8 @@ def train(
         final_step = step == steps
         if periodic_checkpoint_due or final_step:
             path = output_dir / f"step-{step:06d}.pt"
-            save_checkpoint(path, model, optimizer, device, mps_peak, {**metrics, **run_metadata})
+            save_checkpoint(
+                path, model, optimizer, device, mps_peak, {**metrics, **run_metadata}
+            )
         started = time.perf_counter()
     return output_dir / f"step-{steps:06d}.pt"

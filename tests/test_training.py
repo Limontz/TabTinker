@@ -35,9 +35,13 @@ class SmallEpisodeModel(nn.Module):
         self.dropout = nn.Dropout(p=0.25)
         self.classifier = nn.Linear(2, out_dim)
 
-    def forward(self, features: torch.Tensor, context_labels: torch.Tensor) -> torch.Tensor:
-        context = cast(torch.Tensor, self.label_embedding(context_labels)).mean(dim=1, keepdim=True)
-        queries = features[:, context_labels.shape[1]:]
+    def forward(
+        self, features: torch.Tensor, context_labels: torch.Tensor
+    ) -> torch.Tensor:
+        context = cast(torch.Tensor, self.label_embedding(context_labels)).mean(
+            dim=1, keepdim=True
+        )
+        queries = features[:, context_labels.shape[1] :]
         return cast(torch.Tensor, self.classifier(self.dropout(queries + context)))
 
 
@@ -46,13 +50,20 @@ def write_corpus(corpus: Path) -> None:
     labels = torch.tensor([0, 1, 0, 1]).repeat(128, 1)
     features = torch.arange(128 * 4 * 2, dtype=torch.float32).reshape(128, 4, 2) / 1024
     for start in (0, 64):
-        torch.save((features[start:start + 64], labels[start:start + 64]), corpus / f"{start:06d}.pt")
-    (corpus / "manifest.json").write_text(json.dumps({
-        "corpus_id": "resume-test",
-        "tables": 128,
-        "chunk_size": 64,
-        "context_rows": 2,
-    }))
+        torch.save(
+            (features[start : start + 64], labels[start : start + 64]),
+            corpus / f"{start:06d}.pt",
+        )
+    (corpus / "manifest.json").write_text(
+        json.dumps(
+            {
+                "corpus_id": "resume-test",
+                "tables": 128,
+                "chunk_size": 64,
+                "context_rows": 2,
+            }
+        )
+    )
 
 
 def test_resumed_run_matches_continuous_run(
@@ -67,7 +78,9 @@ def test_resumed_run_matches_continuous_run(
     write_corpus(corpus)
     interrupted_run = tmp_path / "interrupted"
 
-    continuous = train(corpus, tmp_path / "continuous", device="cpu", steps=4, microbatch=8)
+    continuous = train(
+        corpus, tmp_path / "continuous", device="cpu", steps=4, microbatch=8
+    )
     continuous_log = capsys.readouterr().out
     checkpoint = train(corpus, interrupted_run, device="cpu", steps=1, microbatch=8)
     capsys.readouterr()
@@ -88,10 +101,14 @@ def test_resumed_run_matches_continuous_run(
     actual = torch.load(resumed, map_location="cpu", weights_only=True)
     assert actual["tables_seen"] == expected["tables_seen"] == 128
     for key in ("model", "optimizer", "cpu_rng"):
-        torch.testing.assert_close({key: actual[key]}, {key: expected[key]}, rtol=0, atol=0)
+        torch.testing.assert_close(
+            {key: actual[key]}, {key: expected[key]}, rtol=0, atol=0
+        )
 
 
-def test_microbatch_accumulation_matches_full_batch(single_threaded_torch: None) -> None:
+def test_microbatch_accumulation_matches_full_batch(
+    single_threaded_torch: None,
+) -> None:
     torch.manual_seed(7)  # pyright: ignore[reportUnknownMemberType]
     device = torch.device("cpu")
     features = torch.randn(TABLES_PER_STEP, 6, 2, dtype=torch.float32, device=device)
@@ -112,43 +129,78 @@ def test_microbatch_accumulation_matches_full_batch(single_threaded_torch: None)
         n_cls_rows=4,
     ).to(device=device, dtype=torch.float32)
     accumulated_model = deepcopy(full_batch_model)
-    full_batch_optimizer = torch.optim.AdamW(full_batch_model.parameters(), lr=LEARNING_RATE)
-    accumulated_optimizer = torch.optim.AdamW(accumulated_model.parameters(), lr=LEARNING_RATE)
+    full_batch_optimizer = torch.optim.AdamW(
+        full_batch_model.parameters(), lr=LEARNING_RATE
+    )
+    accumulated_optimizer = torch.optim.AdamW(
+        accumulated_model.parameters(), lr=LEARNING_RATE
+    )
 
-    with patch.object(full_batch_optimizer, "step", wraps=full_batch_optimizer.step) as full_step:  # pyright: ignore[reportUnknownMemberType]
+    with patch.object(
+        full_batch_optimizer, "step", wraps=full_batch_optimizer.step
+    ) as full_step:  # pyright: ignore[reportUnknownMemberType]
         full_batch_loss = train_step(
-            full_batch_model, full_batch_optimizer, features, labels,
-            context_rows=2, microbatch=32, device=device,
+            full_batch_model,
+            full_batch_optimizer,
+            features,
+            labels,
+            context_rows=2,
+            microbatch=32,
+            device=device,
         )
-    with patch.object(accumulated_optimizer, "step", wraps=accumulated_optimizer.step) as accumulated_step:  # pyright: ignore[reportUnknownMemberType]
+    with patch.object(
+        accumulated_optimizer, "step", wraps=accumulated_optimizer.step
+    ) as accumulated_step:  # pyright: ignore[reportUnknownMemberType]
         accumulated_loss = train_step(
-            accumulated_model, accumulated_optimizer, features, labels,
-            context_rows=2, microbatch=8, device=device,
+            accumulated_model,
+            accumulated_optimizer,
+            features,
+            labels,
+            context_rows=2,
+            microbatch=8,
+            device=device,
         )
 
     assert full_step.call_count == 1
     assert accumulated_step.call_count == 1
     torch.testing.assert_close(accumulated_loss, full_batch_loss, rtol=1e-5, atol=1e-7)
-    full_batch_gradients = {name: parameter.grad for name, parameter in full_batch_model.named_parameters()}
-    accumulated_gradients = {name: parameter.grad for name, parameter in accumulated_model.named_parameters()}
+    full_batch_gradients = {
+        name: parameter.grad for name, parameter in full_batch_model.named_parameters()
+    }
+    accumulated_gradients = {
+        name: parameter.grad for name, parameter in accumulated_model.named_parameters()
+    }
     assert all(gradient is not None for gradient in full_batch_gradients.values())
-    torch.testing.assert_close(accumulated_gradients, full_batch_gradients, rtol=1e-5, atol=1e-7)
+    torch.testing.assert_close(
+        accumulated_gradients, full_batch_gradients, rtol=1e-5, atol=1e-7
+    )
 
 
 def test_train_step_uses_context_labels_for_model_and_query_labels_for_loss(
     single_threaded_torch: None,
 ) -> None:
     device = torch.device("cpu")
-    features = torch.arange(TABLES_PER_STEP * 5, dtype=torch.float32).reshape(TABLES_PER_STEP, 5, 1)
+    features = torch.arange(TABLES_PER_STEP * 5, dtype=torch.float32).reshape(
+        TABLES_PER_STEP, 5, 1
+    )
     labels = torch.tensor([0, 1, 1, 1, 0]).repeat(TABLES_PER_STEP, 1)
     query_logits = nn.Parameter(torch.tensor([[0.0, 3.0], [0.0, 1.0], [2.0, 0.0]]))
-    expected_loss = nn.functional.cross_entropy(query_logits.detach(), torch.tensor([1, 1, 0]))
+    expected_loss = nn.functional.cross_entropy(
+        query_logits.detach(), torch.tensor([1, 1, 0])
+    )
 
-    model = Mock(spec=NanoTabICLv2, return_value=query_logits.expand(TABLES_PER_STEP, -1, -1))
+    model = Mock(
+        spec=NanoTabICLv2, return_value=query_logits.expand(TABLES_PER_STEP, -1, -1)
+    )
     optimizer = torch.optim.AdamW([query_logits], lr=LEARNING_RATE)
     loss = train_step(
-        cast(NanoTabICLv2, model), optimizer, features, labels,
-        context_rows=2, microbatch=TABLES_PER_STEP, device=device,
+        cast(NanoTabICLv2, model),
+        optimizer,
+        features,
+        labels,
+        context_rows=2,
+        microbatch=TABLES_PER_STEP,
+        device=device,
     )
 
     assert model.call_count == 1
@@ -175,15 +227,21 @@ def test_training_integration(
 
     def capture_parameters_before_step(*args: Any, **kwargs: Any) -> torch.Tensor:
         model: nn.Module = args[0]
-        initial_parameters.update({
-            name: parameter.detach().clone()
-            for name, parameter in model.named_parameters()
-            if parameter.requires_grad
-        })
+        initial_parameters.update(
+            {
+                name: parameter.detach().clone()
+                for name, parameter in model.named_parameters()
+                if parameter.requires_grad
+            }
+        )
         return train_step(*args, **kwargs)
 
-    with patch("TabTinker.pretrain.train_step", side_effect=capture_parameters_before_step) as observed_step:
-        checkpoint_path = train(corpus_dir, tmp_path / "training", device="cpu", steps=1)
+    with patch(
+        "TabTinker.pretrain.train_step", side_effect=capture_parameters_before_step
+    ) as observed_step:
+        checkpoint_path = train(
+            corpus_dir, tmp_path / "training", device="cpu", steps=1
+        )
 
     assert observed_step.call_count == 1
     checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=True)

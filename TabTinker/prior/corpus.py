@@ -50,15 +50,21 @@ def generate_episode() -> tuple[torch.Tensor, torch.Tensor]:
             break
 
     row_order = torch.cat(split)
-    features = torch.cat([table[f"x_{column}"].float() for column in range(FEATURE_COUNT)], dim=1)
+    features = torch.cat(
+        [table[f"x_{column}"].float() for column in range(FEATURE_COUNT)], dim=1
+    )
     return features[row_order], labels[row_order]
 
 
-def generate_corpus(output_dir: Path, tables: int, *, seed: int = DEFAULT_SEED) -> dict[str, str | int | float]:
+def generate_corpus(
+    output_dir: Path, tables: int, *, seed: int = DEFAULT_SEED
+) -> dict[str, str | int | float]:
     if tables < 1:
         raise ValueError("--tables must be positive")
 
-    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=Path(__file__).resolve().parents[2], text=True).strip()
+    commit = subprocess.check_output(
+        ["git", "rev-parse", "HEAD"], cwd=Path(__file__).resolve().parents[2], text=True
+    ).strip()
     output_dir.mkdir(parents=True)
     np.random.seed(seed)
     torch.manual_seed(seed)  # pyright: ignore[reportUnknownMemberType]
@@ -68,7 +74,10 @@ def generate_corpus(output_dir: Path, tables: int, *, seed: int = DEFAULT_SEED) 
         count = min(CHUNK_SIZE, tables - first_table)
         episodes = [generate_episode() for _ in range(count)]
         features, labels = zip(*episodes)
-        torch.save((torch.stack(features), torch.stack(labels)), output_dir / f"{first_table:06d}.pt")
+        torch.save(
+            (torch.stack(features), torch.stack(labels)),
+            output_dir / f"{first_table:06d}.pt",
+        )
 
     manifest = {
         "corpus_id": str(uuid4()),
