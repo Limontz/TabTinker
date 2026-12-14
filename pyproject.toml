@@ -6,6 +6,7 @@ requires-python = ">=3.12"
 dependencies = [
     "matplotlib",
     "numpy",
+    "pyarrow>=26,<27",
     "scikit-learn",
     "torch",
 ]

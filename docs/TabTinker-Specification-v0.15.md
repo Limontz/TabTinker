@@ -11,7 +11,7 @@ Benchmarks guide iteration and detect regressions against the baseline. The firs
 ## Starting point
 
 - Start with the **NanoTabICL** classification configuration and the synthetic prior included in the repository. Use the repository's default model size for the first run. Consider a smaller model if timing or memory measurements warrant it.
-- Pretrain from scratch on synthetic binary classification. Use tables with 200 rows and 5 features for the first run. After checking the public protocol, evaluate the same checkpoint on both TabTinker benchmarks before deciding whether to try a mix of context lengths.
+- Pretrain from scratch on synthetic binary classification. Use tables with 200 rows and 5 features for the first run. Evaluate the same checkpoint on both TabTinker benchmarks before deciding whether to try a mix of context lengths.
 - Add a pretraining loop based on the nanoTabPFN loop. Save the baseline configuration, seeds, and model checkpoint.
 - Measure table generation, pretraining, and evaluation times separately. Also record peak VRAM and predictive performance during training. The roughly 60 seconds reported by nanoTabPFN on an RTX 2080 Ti cover pretraining that model from a previously generated data dump.
 
@@ -38,7 +38,7 @@ Reuse the synthetic corpus, batch order, and context/query splits in comparisons
 
 ### Reference machine and backup GPU
 
-- **Iteration budget.** Aim for about one hour from the start of training to results for both TabTinker benchmarks, with the synthetic tables already generated, on the reference machine or backup GPU. Record training time, each benchmark's runtime, and corpus generation time separately. Time the initial check against the published nanoTabPFN protocol separately.
+- **Iteration budget.** Aim for about one hour from the start of training to results for both TabTinker benchmarks, with the synthetic tables already generated, on the reference machine or backup GPU. Record training time, each benchmark's runtime, and corpus generation time separately. If the optional nanoTabPFN replication is run, time it separately.
 - **Local.** Use a MacBook Pro M3 with 36 GB of unified memory, PyTorch with MPS for training, and the CPU for prior generation.
 - **CUDA backup.** Use Kaggle Notebooks as the first free option, starting with a single NVIDIA T4 with 16 GB of VRAM if available. Use free Colab as the second option. Check the assigned GPU and available quota in the runtime before starting a run.
 - **Comparisons.** Use the same training loop on MPS and CUDA and save resumable checkpoints. When comparing runtimes for two models, run both on the same GPU type and at the same precision.
@@ -57,9 +57,9 @@ Reuse the synthetic corpus, batch order, and context/query splits in comparisons
 
 Evaluate checkpoints on real data with frozen weights. For each split, pass the labeled rows as context and predict labels for the test rows.
 
-### Initial check against the nanoTabPFN protocol
+### Optional replication of the nanoTabPFN protocol
 
-Follow the published nanoTabPFN protocol for binary TabArena tasks with no missing values, at most 10 features, and 200 sampled rows per task. Use stratified 5-fold cross-validation with 20 repetitions. Pin the reference notebook commit and reproduce its task selection, sampling, seeds, and preprocessing.
+If running the replication, follow the published nanoTabPFN protocol for binary TabArena tasks with no missing values, at most 10 features, and 200 sampled rows per task. Use stratified 5-fold cross-validation with 20 repetitions. Pin the reference notebook commit and reproduce its task selection, sampling, seeds, and preprocessing.
 
 Evaluate **nanoTabPFN** and **NanoTabICL pretrained from scratch** on the same splits. Compare nanoTabPFN results with the published results to verify the evaluation and check that the NanoTabICL checkpoint has predictive value on real data. Record ROC AUC per task and the panel mean. NanoTabPFN provides the external reference. The NanoTabICL checkpoint produced by our pretraining is the baseline for the ports.
 
@@ -69,16 +69,16 @@ Evaluate **nanoTabPFN** and **NanoTabICL pretrained from scratch** on the same s
 
 | Item | Protocol |
 | --- | --- |
-| Datasets | Use one panel of binary TabArena tasks with at most 5 native features and no missing values. Each task must support a held-out stratified test set and a training pool from which at least 1,000 context rows can be sampled. |
+| Datasets | Use one panel of binary IID BeyondArena tasks with at most 20 native features and no missing values. Each task must support a held-out stratified test set and a training pool from which at least 1,000 context rows can be sampled. |
 | Context | For each split, draw a stratified context of 1,000 rows from the training pool alone, then draw a stratified context of 160 rows from within that context. Verify that both classes are present in each context. |
-| Test | Use the same test rows at both context lengths. Choose the test size after checking how many examples of each class remain in the candidate tasks. The 40 queries in the initial run are for synthetic episodes and profiling. |
+| Test | Use the same test rows at both context lengths. For the pilot, retain at most 1,000 rows from the official test split, using stratified sampling with base seed 42 when the split exceeds that limit. The 40 queries in the initial run are for synthetic episodes and profiling. |
 | Preprocessing | Freeze the procedure before evaluating checkpoints. Fit any categorical encoding using only the context rows used for prediction. |
 | Quality | Compute ROC AUC for each split, then average per dataset. Report separate means for 160 and 1,000 rows, weighting datasets equally. Keep per-task scores to diagnose differences. |
 | Manifest | Pin the data version, task IDs, columns, seeds, test indices, and indices for both contexts. Reuse the manifest for the baseline and ports. |
 
 Evaluate the same NanoTabICL checkpoint at both lengths before deciding whether to experiment with pretraining on a mix of context lengths. If the mix warrants an experiment, start with the original architecture and measure predictive performance at the same budget. Freeze the recipe, checkpoint, and manifest before testing ports.
 
-A panel with up to 20 features or a panel with missing values may be useful for later experiments. When adding a panel, evaluate the baseline and the variant under the same protocol. [TabArena metadata](https://github.com/TabArena/tabarena_dataset_curation/blob/main/dataset_creation_scripts/metadata/tabarena_dataset_metadata.csv)
+Start with the first official split of each of the 10 eligible tasks. Report slices for up to 5 and for 6–20 native features. The smaller slice contains one dataset. The choice of BeyondArena and the dataset inventory are recorded in the [benchmark implementation plan](piano-benchmark.md#1-decisione-sul-pannello-iniziale).
 
 ### Profiling across context lengths
 
@@ -92,7 +92,7 @@ TabICLv2 uses a curriculum over context lengths and reports that later stages yi
 
 ## Porting and release
 
-1. **Reproducible baseline.** The starting point is complete when the NanoTabICL checkpoint pretrained from scratch shows predictive value on the initial protocol and the comparison can be reconstructed from the commit, configuration, seeds, corpus, checkpoint, manifest, and measurements of ROC AUC, time, and memory. Before testing ports, also measure the same checkpoint on both TabTinker benchmarks and record baseline variability.
+1. **Reproducible baseline.** The starting point is complete when the NanoTabICL checkpoint pretrained from scratch shows predictive value on the TabTinker benchmark and the comparison can be reconstructed from the commit, configuration, seeds, corpus, checkpoint, manifest, and measurements of ROC AUC, time, and memory. Before testing ports, measure the same checkpoint at both TabTinker context lengths and record baseline variability.
 2. **Isolated experiments.** Try ECDF and Fourier features separately, in whichever order is more practical. For comparisons with matched episodes, reuse the corpus, batch order, and context/query splits. Also compare predictive performance and cost at the same total runtime, using intermediate checkpoints when needed.
 3. **TabTinker v1.** Freeze the checkpoint, pretraining recipe, and evaluation protocol. A reproducible baseline is sufficient for v1. Include a port if it meets the target budget and keeps both mean ROC AUC scores within the agreed regression margins.
 
@@ -116,7 +116,7 @@ Learned Fourier features and ECDF have equal priority among embedding candidates
 
 ## Open decisions
 
-- **Public protocol.** Pin the notebook version and reproduce task selection, sampling, and splits. Verify the reference results before using the evaluation for ports.
-- **TabTinker panel.** Count eligible tasks with at most 5 native features, choose the stratified test set size, and create the manifest shared by both context lengths.
+- **Optional nanoTabPFN replication.** If undertaken, pin the notebook version and reproduce task selection, sampling, and splits. Verify the reference results against the published results.
+- **TabTinker panel.** Use pilot measurements to decide the number of splits and whether to retain the pilot test cap for the baseline.
 - **Recipe and duration.** Measure prior cost, throughput, memory use, and both benchmark runtimes. Confirm batch size, learning rate, and training horizon. Consider a mix of pretraining lengths if the results at 1,000 rows warrant it.
 - **Quality thresholds.** Measure variability at each context length and set regression margins before evaluating the first port.

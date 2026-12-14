@@ -42,6 +42,20 @@ Use `--device mps` or `--device cuda` on a machine with that backend available. 
 uv run python -m scripts.train --corpus "$run_dir/corpus" --output-dir "$run_dir/train" --device cpu --steps 3 --resume "$run_dir/train/step-000002.pt"
 ```
 
+## BeyondArena pilot
+
+Prepare the frozen 10-task panel once, then reuse the manifest for each checkpoint. The first run downloads the public files into `artifacts/beyondarena-cache/`. Later runs verify and reuse that cache. The manifest uses seed 42, nested contexts of 160 and 1,000 rows, and up to 1,000 test rows per task.
+
+```sh
+uv run python -m scripts.prepare_benchmark --output-dir artifacts/beyondarena-pilot
+uv run python -m scripts.evaluate_benchmark \
+  --manifest artifacts/beyondarena-pilot/manifest.json \
+  --checkpoint artifacts/pretraining-cpu-3200/train/step-000100.pt \
+  --output-dir artifacts/beyondarena-pilot/step-000100 --device mps
+```
+
+Set `--checkpoint` to a local NanoTabICL checkpoint and use `--device cpu` or `--device cuda` on those backends. Each `report.json` includes the 20 task/context results, paired ROC AUC, feature slices, timings, and memory. Use `--task churn --query-limit 100` for a diagnostic. Both commands accept `--cache-dir` to use a shared cache. [Benchmark plan](docs/piano-benchmark.md)
+
 ## Code map
 
 - [TabTinker/prior/sampling.py](TabTinker/prior/sampling.py) samples synthetic tables and filters them for predictive signal.
